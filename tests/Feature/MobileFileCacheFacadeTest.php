@@ -152,13 +152,13 @@ test('clear aged only removes records older than configured age', function (): v
         ]);
     }
 
-    FileCacheModel::forUrl($oldUrl)->firstOrFail()->update([
+    FileCacheModel::forUrl($oldUrl)->firstOrFail()->forceFill([
         'updated_at' => now()->subDays(31),
-    ]);
+    ])->save();
 
-    FileCacheModel::forUrl($newUrl)->firstOrFail()->update([
+    FileCacheModel::forUrl($newUrl)->firstOrFail()->forceFill([
         'updated_at' => now()->subDays(2),
-    ]);
+    ])->save();
 
     $deleted = MobileFileCache::clearAged();
 

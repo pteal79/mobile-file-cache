@@ -3,7 +3,7 @@
 namespace PTeal79\MobileFileCache\Jobs;
 
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -13,7 +13,12 @@ use PTeal79\MobileFileCache\Models\PendingFileCacheRequest;
 use PTeal79\MobileFileCache\Support;
 use Throwable;
 
-class CacheFileWorker implements ShouldQueue, ShouldBeUnique
+/**
+ * Unique only until it starts processing, so a running worker can queue its
+ * own follow-up for the next batch (a plain ShouldBeUnique lock is still held
+ * inside handle(), which silently drops that dispatch).
+ */
+class CacheFileWorker implements ShouldQueue, ShouldBeUniqueUntilProcessing
 {
     use Dispatchable;
     use InteractsWithQueue;
@@ -44,6 +49,7 @@ class CacheFileWorker implements ShouldQueue, ShouldBeUnique
         $batchSize = max(1, (int) config('mobile-file-cache.worker.batch_size', 50));
 
         $requests = PendingFileCacheRequest::query()
+            ->orderBy('attempts')
             ->orderBy('id')
             ->limit($batchSize)
             ->get();
@@ -60,7 +66,10 @@ class CacheFileWorker implements ShouldQueue, ShouldBeUnique
             }
         }
 
-        if (PendingFileCacheRequest::query()->exists()) {
+        // Only carry on while there are requests this run didn't reach. Ones
+        // that just failed (e.g. no signal) wait for the next cache() or
+        // hasPendingRequests() call rather than retrying in a tight loop.
+        if (PendingFileCacheRequest::query()->whereKeyNot($requests->modelKeys())->exists()) {
             static::dispatch();
         }
     }

@@ -130,3 +130,25 @@ test('worker records errors and leaves failed requests pending for retry', funct
         ->and($request->attempts)->toBe(1)
         ->and($request->last_error)->toContain('Unable to download remote file for caching.');
 });
+
+test('worker carries on with the next batch when more requests are waiting', function (): void {
+    config()->set('mobile-file-cache.worker.batch_size', 1);
+
+    $urls = ['https://example.com/files/one.pdf', 'https://example.com/files/two.pdf'];
+
+    foreach ($urls as $url) {
+        PendingFileCacheRequest::query()->create([
+            'remote_url' => $url,
+            'remote_url_hash' => hash('sha256', $url),
+        ]);
+    }
+
+    Http::fake([
+        'example.com/*' => Http::response('pdf-content', 200, ['Content-Type' => 'application/pdf']),
+    ]);
+
+    CacheFileWorker::dispatch();
+
+    expect(FileCache::query()->count())->toBe(2)
+        ->and(PendingFileCacheRequest::query()->exists())->toBeFalse();
+});

@@ -9,7 +9,7 @@ beforeEach(function (): void {
 
     Storage::disk('mobile_public')->put($path, 'content');
 
-    FileCache::query()->create([
+    FileCache::query()->forceCreate([
         'remote_url' => $url,
         'remote_url_hash' => hash('sha256', $url),
         'disk' => 'mobile_public',
